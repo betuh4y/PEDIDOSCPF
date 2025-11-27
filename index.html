@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solicitação de Novo Pedido</title>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+      body {
+        padding-top: 20px;
+        background: #e9ecef;
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      .item-row {
+        margin-bottom: 10px;
+      }
+
+      #loginSection {
+        max-width: 400px;
+        margin: 0 auto;
+      }
+
+      #solicitacaoApp {
+        max-width: 900px;
+        margin: 0 auto;
+      }
+
+      .status-badge {
+        font-size: 100%;
+        padding: .3em .6em;
+        border-radius: .25rem;
+        font-weight: bold;
+      }
+
+      .item-pendente {
+        color: #d39e00;
+        /* Destaque amarelo para pendente */
+        font-weight: bold;
+      }
+
+      .item-concluido {
+        color: #28a745;
+        /* Verde para concluído */
+        text-decoration: line-through;
+      }
+    </style>
+    <script type="text/javascript" src="./index.js" defer=""></script>
+    <link rel="stylesheet" href="./index.css">
+  </head>
+
+  <body>
+    <div class="container">
+      <h1 class="text-center mb-4">Sistema de Pedidos</h1>
+
+      <div id="loginSection" class="card p-4">
+        <h3>Login / Crie sua Conta</h3>
+        <p class="text-muted">Se você não tem uma conta, crie uma abaixo. Seu nome de usuário será seu e-mail.</p>
+        <div class="mb-3">
+          <input type="email" id="email" class="form-control" placeholder="E-mail" required="">
+        </div>
+        <div class="mb-3">
+          <input type="password" id="password" class="form-control" placeholder="Senha" required="">
+        </div>
+        <button onclick="login()" class="btn btn-primary w-100 mb-2">Entrar</button>
+        <button onclick="register()" class="btn btn-secondary w-100">Criar Conta</button>
+        <p id="authMsg" class="text-danger mt-2 text-center"></p>
+      </div>
+
+      <div id="solicitacaoApp" class="hidden">
+        <div class="card p-4 mb-4">
+          <div class="row align-items-center">
+            <div class="col">
+              <h4 class="mb-0">Olá, <strong id="userEmailDisplay"></strong>!</h4>
+            </div>
+            <div class="col text-end">
+              <button onclick="logout()" class="btn btn-danger btn-sm">Sair</button>
+            </div>
+          </div>
+        </div>
+
+        <ul class="nav nav-tabs mb-4">
+          <li class="nav-item">
+            <a class="nav-link active" data-bs-toggle="tab" href="#novaSolicitacao">📝 Nova Solicitação</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" data-bs-toggle="tab" href="#meusPedidos">🕒 Meus Pedidos Recentes</a>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="novaSolicitacao">
+            <div class="card p-4">
+              <h5 class="mt-2">Itens Desejados</h5>
+              <div id="itensContainer">
+              </div>
+              <button onclick="adicionarItem()" class="btn btn-success btn-sm mt-2">➕ Adicionar Item</button>
+
+              <div class="mt-4">
+                <label for="dataDesejada" class="form-label">Data Desejada para Retirada/Recebimento</label>
+                <input type="date" id="dataDesejada" class="form-control mb-4">
+              </div>
+
+              <div class="mt-2 text-end">
+                <button onclick="enviarSolicitacao()" class="btn btn-primary btn-lg">✉️ Enviar Solicitação</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="meusPedidos">
+            <div class="card p-4">
+              <h5 class="mb-4">Status dos Seus Pedidos e Itens Pendentes de Devolução</h5>
+              <div class="table-responsive">
+                <table class="table table-striped" id="tabelaMeusPedidos">
+                  <thead class="table-dark">
+                    <tr>
+                      <th>Data Sol.</th>
+                      <th>Data Emp.</th>
+                      <th>Controle de Devolução</th>
+                      <th class="text-center">Status Geral</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td colspan="4" class="text-center">Carregando pedidos...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <small class="text-muted mt-3">Os pedidos pendentes de devolução são listados com a quantidade pendente.</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+      // ----------------------------------------------------------------------
+      // 1. CONFIGURAÇÃO E INICIALIZAÇÃO DO FIREBASE
+      // ----------------------------------------------------------------------
+
+      // **USE A MESMA CONFIGURAÇÃO DO SEU ARQUIVO index.html**
+      const firebaseConfig = {
+        apiKey: "AIzaSyDJBdK9I-jtg9ujTc9Xsxr-hnPfkId4wIU",
+        authDomain: "pdv1-77632.firebaseapp.com",
+        databaseURL: "https://pdv1-77632-default-rtdb.firebaseio.com",
+        projectId: "pdv1-77632",
+        storageBucket: "pdv1-77632.firebasestorage.app",
+        messagingSenderId: "246033791117",
+        appId: "1:246033791117:web:7b70b511ea8d8c5ba1cac4",
+        measurementId: "G-NTG13SG6VM"
+      };
+
+      firebase.initializeApp(firebaseConfig);
+      const db = firebase.database();
+      let currentUser = null;
+
+      // ----------------------------------------------------------------------
+      // 2. AUTENTICAÇÃO E CADASTRO AUTOMÁTICO
+      // ----------------------------------------------------------------------
+
+      function login() {
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        firebase.auth().signInWithEmailAndPassword(email, password)
+          .catch((error) => {
+            document.getElementById('authMsg').textContent = "Erro de Login: " + error.message;
+          });
+      }
+
+      function register() {
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+
+        firebase.auth().createUserWithEmailAndPassword(email, password)
+          .then(() => {
+            alert("✅ Conta criada com sucesso! Você pode logar.");
+          })
+          .catch((error) => {
+            document.getElementById('authMsg').textContent = "Erro de Registro: " + error.message;
+          });
+      }
+
+      function logout() {
+        firebase.auth().signOut();
+      }
+
+      firebase.auth().onAuthStateChanged((user) => {
+        if (user) {
+          currentUser = user;
+          iniciarSolicitacaoApp();
+          cadastrarSolicitanteAutomatico(user);
+          carregarMeusPedidos();
+        } else {
+          currentUser = null;
+          document.getElementById('solicitacaoApp').classList.add('hidden');
+          document.getElementById('loginSection').classList.remove('hidden');
+        }
+      });
+
+      function iniciarSolicitacaoApp() {
+        document.getElementById('loginSection').classList.add('hidden');
+        document.getElementById('solicitacaoApp').classList.remove('hidden');
+        document.getElementById('userEmailDisplay').textContent = currentUser.email;
+        document.getElementById('dataDesejada').valueAsDate = new Date();
+
+        if (document.querySelectorAll('#itensContainer .item-row').length === 0) {
+          adicionarItem();
+        }
+      }
+
+      function cadastrarSolicitanteAutomatico(user) {
+        const solicitanteRef = db.ref('solicitantes').child(user.uid);
+
+        solicitanteRef.once('value', snapshot => {
+          if (!snapshot.exists()) {
+            solicitanteRef.set({
+              nome: user.email,
+              email: user.email,
+              telefone: 'N/A'
+            }).then(() => {
+              console.log("Solicitante cadastrado automaticamente.");
+            });
+          } else {
+            solicitanteRef.update({
+              email: user.email
+            });
+          }
+        });
+      }
+
+
+      // ----------------------------------------------------------------------
+      // 3. ENVIAR SOLICITAÇÃO
+      // ----------------------------------------------------------------------
+
+      function adicionarItem() {
+        // ... (Função permanece a mesma) ...
+        const container = document.getElementById('itensContainer');
+        const div = document.createElement('div');
+        div.className = 'item-row row align-items-end g-2';
+        div.innerHTML = `
+                <div class="col-6">
+                    <input type="text" class="form-control produto" placeholder="Nome do produto desejado" required>
+                </div>
+                <div class="col-3">
+                    <input type="number" class="form-control quantidade" min="1" value="1" required>
+                </div>
+                <div class="col-2">
+                    <select class="form-select unidade">
+                        <option value="Unidade">Unidade</option>
+                        <option value="Caixa">Caixa</option>
+                        <option value="Quilo">Quilo</option>
+                        <option value="Cápsulas">Cápsulas</option>
+                    </select>
+                </div>
+                <div class="col-1">
+                    <button type="button" class="btn btn-danger btn-sm w-100" onclick="removerItem(this)">X</button>
+                </div>
+            `;
+        container.appendChild(div);
+      }
+
+      function removerItem(btn) {
+        // ... (Função permanece a mesma) ...
+        btn.closest('.item-row').remove();
+        if (document.querySelectorAll('#itensContainer .item-row').length === 0) {
+          adicionarItem();
+        }
+      }
+
+      function enviarSolicitacao() {
+        // ... (Função permanece a mesma) ...
+        const dataDesejada = document.getElementById('dataDesejada').value;
+
+        if (!dataDesejada) {
+          alert("Por favor, preencha a data desejada.");
+          return;
+        }
+
+        const itens = [];
+        let valido = true;
+        document.querySelectorAll('#itensContainer .item-row').forEach(row => {
+          const produto = row.querySelector('.produto').value.trim();
+          const qtd = parseFloat(row.querySelector('.quantidade').value);
+          const unidade = row.querySelector('.unidade').value;
+
+          if (produto && qtd > 0) {
+            itens.push({
+              produto,
+              quantidade: qtd,
+              unidade
+            });
+          } else if (produto && qtd <= 0) {
+            valido = false;
+          }
+        });
+
+        if (!valido) {
+          alert("Corrija a quantidade de algum item (deve ser maior que 0).");
+          return;
+        }
+
+        if (itens.length === 0) {
+          alert("Adicione pelo menos um item para enviar a solicitação.");
+          return;
+        }
+
+        db.ref('solicitacoes_pendentes').push({
+            solicitanteUID: currentUser.uid,
+            solicitanteEmail: currentUser.email,
+            dataSolicitacao: new Date().toISOString().split('T')[0],
+            dataDesejada: dataDesejada,
+            itens: itens,
+            status: 'Pendente',
+            timestamp: firebase.database.ServerValue.TIMESTAMP
+          }).then(() => {
+            alert("✅ Solicitação enviada com sucesso! Acompanhe o status na aba 'Meus Pedidos Recentes'.");
+            document.getElementById('dataDesejada').valueAsDate = new Date();
+            document.getElementById('itensContainer').innerHTML = '';
+            adicionarItem();
+          })
+          .catch(error => {
+            alert("Erro ao enviar solicitação: " + error.message);
+          });
+      }
+
+      // ----------------------------------------------------------------------
+      // 4. VISUALIZAÇÃO DO STATUS DO PEDIDO (Lendo Empréstimos Ativos)
+      // ----------------------------------------------------------------------
+
+      function carregarMeusPedidos() {
+        if (!currentUser) return;
+
+        const tbody = document.querySelector('#tabelaMeusPedidos tbody');
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Buscando seus pedidos...</td></tr>';
+
+        // 1. Carrega as SOLICITAÇÕES PENDENTES
+        db.ref('solicitacoes_pendentes')
+          .orderByChild('solicitanteUID')
+          .equalTo(currentUser.uid)
+          .once('value', (solicitacoesSnapshot) => {
+            const solicitacoesPendentes = [];
+            solicitacoesSnapshot.forEach(child => {
+              solicitacoesPendentes.push(child.val());
+            });
+
+            // 2. Carrega os EMPRÉSTIMOS ATIVOS/CONCLUÍDOS (onde está o controle real)
+            db.ref('emprestimos_ativos')
+              .orderByChild('solicitanteKey')
+              .equalTo(currentUser.uid)
+              .on('value', (emprestimosSnapshot) => {
+                const todosOsPedidos = [];
+
+                // Adiciona as solicitações que não viraram empréstimo ainda
+                solicitacoesPendentes.filter(p => p.status === 'Pendente').forEach(p => {
+                  todosOsPedidos.push({
+                    isSolicitacao: true,
+                    dataSolicitacao: p.dataSolicitacao,
+                    dataEmprestimo: p.dataDesejada, // Usamos data desejada como marcador
+                    status: 'Pendente',
+                    itens: p.itens
+                  });
+                });
+
+                // Adiciona os empréstimos (rastreamento de devolução)
+                emprestimosSnapshot.forEach(child => {
+                  todosOsPedidos.push(child.val());
+                });
+
+                // Ordena pelos mais recentes primeiro
+                todosOsPedidos.sort((a, b) => b.timestamp - a.timestamp);
+
+                tbody.innerHTML = ''; // Limpa a tabela
+
+                if (todosOsPedidos.length === 0) {
+                  tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Você ainda não tem pedidos solicitados ou ativos.</td></tr>';
+                  return;
+                }
+
+                todosOsPedidos.forEach(pedido => {
+                  const statusData = getStatusData(pedido);
+                  const listaItensHTML = gerarListaItens(pedido);
+
+                  const tr = document.createElement('tr');
+                  tr.innerHTML = `
+                              <td>${pedido.dataSolicitacao || '—'}</td>
+                              <td>${pedido.dataEmprestimo || '—'}</td>
+                              <td>${listaItensHTML}</td>
+                              <td class="text-center">
+                                  <span class="status-badge text-white" style="background-color: ${statusData.cor};">
+                                      ${statusData.texto}
+                                  </span>
+                                  <div class="text-muted small mt-1">${statusData.dataAtualizacao ? `Atualizado em: ${statusData.dataAtualizacao}` : ''}</div>
+                              </td>
+                          `;
+                  tbody.appendChild(tr);
+                });
+              });
+          });
+      }
+
+      /**
+       * Gera a lista de itens com o status de devolução (Novo!)
+       */
+      function gerarListaItens(pedido) {
+        // Se for uma solicitação pendente, lista os itens normalmente
+        if (pedido.isSolicitacao || pedido.status === 'Pendente') {
+          const itensTexto = pedido.itens.map(i => `${i.quantidade} ${i.unidade} de ${i.produto}`).join('; ');
+          return `<span class="text-muted">${itensTexto}</span>`;
+        }
+
+        // Se for um empréstimo, mostra o status de devolução item por item
+        let html = '<ul class="list-unstyled mb-0 small">';
+
+        pedido.itens.forEach(item => {
+          if (item.quantidadePendente > 0.001) {
+            // Item pendente de devolução
+            html += `
+                        <li class="item-pendente">
+                            ⚠️ **${item.quantidadePendente}** ${item.unidade} de ${item.produto} (Devolver)
+                            <span class="text-muted small ms-2">(Total: ${item.quantidadeTotal})</span>
+                        </li>
+                    `;
+          } else {
+            // Item totalmente devolvido
+            html += `
+                        <li class="item-concluido">
+                            ${item.quantidadeTotal} ${item.unidade} de ${item.produto} (Devolvido)
+                        </li>
+                    `;
+          }
+        });
+        html += '</ul>';
+        return html;
+      }
+
+
+      /**
+       * Retorna os dados de exibição (texto, cor e data) para o status geral.
+       */
+      function getStatusData(pedido) {
+        const status = pedido.status || 'Pendente';
+        let cor, texto, dataAtualizacao;
+
+        switch (status) {
+          case 'Pendente':
+            cor = '#ffc107';
+            texto = '⏳ Pendente de Avaliação';
+            dataAtualizacao = pedido.dataSolicitacao;
+            break;
+          case 'Emprestado':
+            cor = '#dc3545'; // Vermelho/Perigo
+            texto = '🔴 Empréstimo Ativo (Aguardando Devolução)';
+            dataAtualizacao = pedido.dataEmprestimo || '—';
+            break;
+          case 'Emprestado (Parcial)':
+            cor = '#0dcaf0'; // Ciano
+            texto = '🔄 Empréstimo Parcialmente Devolvido';
+            dataAtualizacao = pedido.dataUltimaDevolucao || pedido.dataEmprestimo || '—';
+            break;
+          case 'Concluído':
+            cor = '#28a745'; // Verde
+            texto = '🎉 Devolvido e Concluído';
+            dataAtualizacao = pedido.dataUltimaDevolucao || '—';
+            break;
+          default:
+            cor = '#6c757d';
+            texto = status;
+            dataAtualizacao = '—';
+        }
+        return {
+          cor,
+          texto,
+          dataAtualizacao
+        };
+      }
+    </script>
+
+  </body>
+
+</html>
